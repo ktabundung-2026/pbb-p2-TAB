@@ -762,10 +762,17 @@
       
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
-      doc.text(`Filter Tahun Tagihan: ${tahunVal === 'Semua' ? 'Semua Tahun' : 'Tahun ' + tahunVal}`, 105, 31, { align: "center" });
+      const labelFilterStatus = currentFilterStatus === 'Semua' ? 'Semua Status' : currentFilterStatus;
+      doc.text(`Filter Tahun: ${tahunVal === 'Semua' ? 'Semua Tahun' : 'Tahun ' + tahunVal} | Tampilan Tabel: ${labelFilterStatus}`, 105, 31, { align: "center" });
 
       doc.setLineWidth(0.5);
       doc.line(14, 34, 196, 34);
+
+      // 1. HITUNG RINGKASAN DARI DATA DASHBOARD (SEMUA STATUS PADA TAHUN TERPILIH)
+      // Tetap menghitung keseluruhan meskipun filter dashboard yang aktif adalah "Belum"
+      const dataRingkasan = globalData.filter(item => {
+        return (tahunVal === 'Semua') || (String(item.tahunTagihan) === tahunVal);
+      });
 
       let totalTagihanSum = 0;
       let totalBayarSum = 0;
@@ -773,7 +780,7 @@
       let countLunas = 0;
       let countPenghapusan = 0;
 
-      currentFilteredDataForPDF.forEach(item => {
+      dataRingkasan.forEach(item => {
         totalTagihanSum += Number(item.totalTagihan) || 0;
         totalBayarSum += Number(item.jumlahBayar) || 0;
 
@@ -784,24 +791,31 @@
 
       let totalSisaSum = Math.max(0, totalTagihanSum - totalBayarSum);
       let persentaseBayar = totalTagihanSum > 0 ? ((totalBayarSum / totalTagihanSum) * 100).toFixed(1) : "0.0";
-      let totalWpSum = currentFilteredDataForPDF.length;
+      let totalWpSum = dataRingkasan.length;
+      let persentaseWpLunas = totalWpSum > 0 ? ((countLunas / totalWpSum) * 100).toFixed(1) : "0.0";
 
+      // 2. TABEL RINGKASAN PROGRES REALISASI (2 BARIS: KEUANGAN & JUMLAH WP)
       const summaryHead = [
-        [{ content: 'RINGKASAN PROGRES REALISASI PAJAK PBB-P2', colSpan: 4, styles: { halign: 'center', fillColor: [220, 224, 230], textColor: [30, 30, 30], fontStyle: 'bold' } }]
+        [{ 
+          content: 'RINGKASAN PROGRES REALISASI PAJAK PBB-P2 (KESELURUHAN)', 
+          colSpan: 5, 
+          styles: { halign: 'center', fillColor: [220, 224, 230], textColor: [30, 30, 30], fontStyle: 'bold' } 
+        }]
       ];
 
       const summaryBody = [
         [
-          `Total Tagihan: Rp ${totalTagihanSum.toLocaleString('id-ID')}`,
-          `Jumlah Bayar: Rp ${totalBayarSum.toLocaleString('id-ID')}`,
-          `Sisa Tagihan: Rp ${totalSisaSum.toLocaleString('id-ID')}`,
-          `Persentase: ${persentaseBayar}%`
+          { content: `Total Tagihan:\nRp ${totalTagihanSum.toLocaleString('id-ID')}`, colSpan: 1, styles: { halign: 'center' } },
+          { content: `Jumlah Bayar:\nRp ${totalBayarSum.toLocaleString('id-ID')}`, colSpan: 2, styles: { halign: 'center' } },
+          { content: `Sisa Tagihan:\nRp ${totalSisaSum.toLocaleString('id-ID')}`, colSpan: 1, styles: { halign: 'center' } },
+          { content: `Prosentase:\n${persentaseBayar}%`, colSpan: 1, styles: { halign: 'center' } }
         ],
         [
-          `Total WP: ${totalWpSum.toLocaleString('id-ID')} WP`,
-          `Belum Bayar: ${countBelum.toLocaleString('id-ID')} WP`,
-          `Lunas: ${countLunas.toLocaleString('id-ID')} WP`,
-          `Penghapusan: ${countPenghapusan.toLocaleString('id-ID')} WP`
+          { content: `Total WP:\n${totalWpSum.toLocaleString('id-ID')} WP`, styles: { halign: 'center' } },
+          { content: `Lunas:\n${countLunas.toLocaleString('id-ID')} WP`, styles: { halign: 'center' } },
+          { content: `Belum Bayar:\n${countBelum.toLocaleString('id-ID')} WP`, styles: { halign: 'center' } },
+          { content: `Penghapusan:\n${countPenghapusan.toLocaleString('id-ID')} WP`, styles: { halign: 'center' } },
+          { content: `Prosentase WP Lunas:\n${persentaseWpLunas}%`, styles: { halign: 'center' } }
         ]
       ];
 
@@ -810,11 +824,29 @@
         head: summaryHead,
         body: summaryBody,
         theme: 'grid',
-        bodyStyles: { fontSize: 8, fontStyle: 'bold', halign: 'center' },
+        bodyStyles: { fontSize: 7.5, fontStyle: 'bold', halign: 'center', valign: 'middle' },
         margin: { left: 14, right: 14 }
       });
 
-      const tableData = currentFilteredDataForPDF.map((item, index) => [
+      // 3. URUTKAN DATA TABEL BERDASARKAN STATUS LALU NAMA (A-Z)
+      const urutanStatus = {
+        'Belum Bayar': 1,
+        'Lunas': 2,
+        'Penghapusan Pajak': 3
+      };
+
+      const dataTabelTerurut = [...currentFilteredDataForPDF].sort((a, b) => {
+        // Urutkan berdasarkan Status terlebih dahulu
+        const statusA = urutanStatus[a.status] || 99;
+        const statusB = urutanStatus[b.status] || 99;
+        if (statusA !== statusB) {
+          return statusA - statusB;
+        }
+        // Jika Status sama, urutkan berdasarkan Nama WP (A-Z)
+        return String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
+      });
+
+      const tableData = dataTabelTerurut.map((item, index) => [
         index + 1,
         `${item.nama}\nNOP: ${item.nop}`,
         item.tahunTagihan,
@@ -856,7 +888,7 @@
       const col2X = 105;  
       const col3X = 196;  
 
-      doc.text("Dibuat oleh:,", col1X, finalY);
+      doc.text("Dibuat oleh:", col1X, finalY);
       doc.text("Menyetujui,", col2X, finalY, { align: "center" });
       doc.text("Mengesahkan,", col3X, finalY, { align: "right" });
 
