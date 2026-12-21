@@ -351,8 +351,8 @@
               <input type="text" id="pdfNamaCamat" class="form-control form-control-sm" placeholder="Nama Camat Tabundung..." required>
             </div>
             <div class="d-grid gap-2">
-              <button type="button" class="btn btn-success btn-sm fw-bold" onclick="prosesCetakPelunasan()">
-                <i class="fa-solid fa-print"></i> Cetak / Simpan PDF
+              <button type="button" class="btn btn-danger btn-sm fw-bold" onclick="prosesGeneratePDF()">
+                <i class="fa-solid fa-download"></i> Download PDF Sekarang
               </button>
             </div>
           </form>
@@ -390,8 +390,8 @@
               <input type="text" id="pelunasanNamaKades" class="form-control form-control-sm" placeholder="Masukkan nama Kepala Desa..." required>
             </div>
             <div class="d-grid gap-2">
-              <button type="button" class="btn btn-success btn-sm fw-bold" onclick="prosesCetakPelunasanPDF()">
-                <i class="fa-solid fa-file-pdf"></i> Download Tanda Pelunasan PDF
+              <button type="button" class="btn btn-success btn-sm fw-bold" onclick="prosesCetakPelunasan()">
+                <i class="fa-solid fa-print"></i> Cetak / Simpan PDF
               </button>
             </div>
           </form>
@@ -1073,9 +1073,28 @@
       doc.setTextColor(100);
       doc.text(`Dicetak dari: Monitoring Pajak PBB-P2 - Desa ${namaDesaClean}`, 14, 140.5);
 
-      // Buka langsung menu printer (di dalamnya bisa langsung Print atau Save as PDF)
+      // Buka langsung menu cetak printer (bisa langsung Print atau Save as PDF)
       doc.autoPrint();
-      window.open(doc.output('bloburl'), '_blank');
+      const pdfBlobUrl = doc.output('bloburl');
+      
+      // Buat iframe tersembunyi untuk memicu dialog cetak langsung
+      let printFrame = document.getElementById('printFramePelunasan');
+      if (!printFrame) {
+        printFrame = document.createElement('iframe');
+        printFrame.id = 'printFramePelunasan';
+        printFrame.style.position = 'fixed';
+        printFrame.style.right = '0';
+        printFrame.style.bottom = '0';
+        printFrame.style.width = '0';
+        printFrame.style.height = '0';
+        printFrame.style.border = '0';
+        document.body.appendChild(printFrame);
+      }
+      printFrame.src = pdfBlobUrl;
+      printFrame.onload = function() {
+        printFrame.contentWindow.focus();
+        printFrame.contentWindow.print();
+      };
 
       let modalEl = document.getElementById('modalCetakPelunasan');
       let modal = bootstrap.Modal.getInstance(modalEl);
