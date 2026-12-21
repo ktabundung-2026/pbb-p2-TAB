@@ -229,11 +229,12 @@
             <th class="text-end">Sisa</th>
             <th class="text-center">Tgl Setor</th>
             <th class="text-center">Status</th>
+            <th class="text-center">Aksi</th>
           </tr>
         </thead>
         <tbody id="listWPTable">
           <tr>
-            <td colspan="8" class="text-center py-4">
+            <td colspan="9" class="text-center py-4">
               <div class="spinner-border text-primary spinner-border-sm" role="status"></div>
               <span class="text-muted ms-2">Memuat data ...</span>
             </td>
@@ -359,7 +360,45 @@
       </div>
     </div>
   </div>
-
+  <!-- Modal Pengesahan Cetak Tanda Pelunasan WP -->
+  <div class="modal fade" id="modalCetakPelunasan" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header py-2 bg-success text-white">
+          <h5 class="modal-title fs-6"><i class="fa-solid fa-print"></i> Cetak Tanda Pelunasan (PDF)</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Batal"></button>
+        </div>
+        <div class="modal-body">
+          <form id="formCetakPelunasan">
+            <input type="hidden" id="pelunasanIndex">
+            <div class="p-2 mb-2 bg-light border rounded" style="font-size: 0.75rem;">
+              <div><strong>Nama WP:</strong> <span id="infoPelunasanNama">-</span></div>
+              <div><strong>NOP:</strong> <span id="infoPelunasanNop">-</span></div>
+              <div><strong>Tahun / Desa:</strong> <span id="infoPelunasanTahunDesa">-</span></div>
+              <div><strong>Jumlah Dibayar:</strong> <span id="infoPelunasanBayar" class="text-success fw-bold">-</span></div>
+            </div>
+            <div class="mb-2">
+              <label class="form-label mb-0" style="font-size: 0.75rem;">Tanggal Cetak</label>
+              <input type="date" id="pelunasanTglCetak" class="form-control form-control-sm" required>
+            </div>
+            <div class="mb-2">
+              <label class="form-label mb-0" style="font-size: 0.75rem;">Nama Kaur Pemerintahan (Diperiksa oleh)</label>
+              <input type="text" id="pelunasanNamaKaur" class="form-control form-control-sm" placeholder="Masukkan nama Kaur Pemerintahan..." required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label mb-0" style="font-size: 0.75rem;">Nama Kepala Desa (Ditandatangani oleh)</label>
+              <input type="text" id="pelunasanNamaKades" class="form-control form-control-sm" placeholder="Masukkan nama Kepala Desa..." required>
+            </div>
+            <div class="d-grid gap-2">
+              <button type="button" class="btn btn-success btn-sm fw-bold" onclick="prosesCetakPelunasanPDF()">
+                <i class="fa-solid fa-file-pdf"></i> Download Tanda Pelunasan PDF
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
   <!-- Bootstrap JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
@@ -655,15 +694,23 @@
     function renderList(data) {
       let tbody = document.getElementById('listWPTable');
       if (data.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">Tidak ada data Wajib Pajak yang ditemukan.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="text-center text-muted py-4">Tidak ada data Wajib Pajak yang ditemukan.</td></tr>`;
         return;
       }
 
       let html = '';
-      data.forEach(item => {
+      data.forEach((item, index) => {
         let badgeColor = 'bg-danger';
         if (item.status === 'Lunas') badgeColor = 'bg-success';
         else if (item.status === 'Penghapusan Pajak') badgeColor = 'bg-secondary';
+
+        let btnAksi = item.status === 'Lunas'
+          ? `<button class="btn btn-outline-success btn-sm py-0 px-2" style="font-size: 0.7rem;" title="Cetak Tanda Pelunasan" onclick="bukaModalCetakPelunasan(${index})">
+               <i class="fa-solid fa-print"></i> Cetak
+             </button>`
+          : `<button class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.7rem;" disabled title="Belum Lunas">
+               <i class="fa-solid fa-print"></i>
+             </button>`;
         
         html += `
           <tr>
@@ -680,6 +727,7 @@
             <td class="text-center text-nowrap">
               <span class="badge ${badgeColor}" style="font-size: 0.65rem;">${item.status}</span>
             </td>
+            <td class="text-center text-nowrap">${btnAksi}</td>
           </tr>
         `;
       });
@@ -911,6 +959,131 @@
       if(modal) modal.hide();
     }
 
+    function bukaModalCetakPelunasan(index) {
+      const item = currentFilteredDataForPDF[index];
+      if (!item) return;
+
+      document.getElementById('pelunasanIndex').value = index;
+      document.getElementById('infoPelunasanNama').innerText = item.nama;
+      document.getElementById('infoPelunasanNop').innerText = item.nop;
+      document.getElementById('infoPelunasanTahunDesa').innerText = `${item.tahunTagihan} / Desa ${item.desa}`;
+      document.getElementById('infoPelunasanBayar').innerText = 'Rp ' + Number(item.jumlahBayar).toLocaleString('id-ID');
+      document.getElementById('pelunasanTglCetak').valueAsDate = new Date();
+
+      let modal = new bootstrap.Modal(document.getElementById('modalCetakPelunasan'));
+      modal.show();
+    }
+
+    function prosesCetakPelunasanPDF() {
+      const index = document.getElementById('pelunasanIndex').value;
+      const item = currentFilteredDataForPDF[index];
+      if (!item) return;
+
+      const tglCetakVal = formatTanggalIndo(document.getElementById('pelunasanTglCetak').value);
+      const kaurVal = document.getElementById('pelunasanNamaKaur').value.trim();
+      const kadesVal = document.getElementById('pelunasanNamaKades').value.trim();
+
+      if (!kaurVal || !kadesVal) {
+        alert("Harap isi nama Kaur Pemerintahan dan Kepala Desa!");
+        return;
+      }
+
+      const namaDesaClean = item.desa && item.desa !== '-' ? item.desa : activeDesa;
+      const { jsPDF } = window.jspdf;
+      // Menggunakan ukuran A5 Landscape agar pas sebagai lembar Tanda Pelunasan
+      const doc = new jsPDF({ orientation: 'l', unit: 'mm', format: 'a5' });
+
+      // Header Kop Surat
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.text("PEMERINTAH KABUPATEN SUMBA TIMUR", 105, 13, { align: "center" });
+      doc.setFontSize(11);
+      doc.text("KECAMATAN TABUNDUNG", 105, 18.5, { align: "center" });
+      doc.setFontSize(11);
+      doc.text(`PEMERINTAH DESA ${namaDesaClean.toUpperCase()}`, 105, 24, { align: "center" });
+
+      doc.setLineWidth(0.6);
+      doc.line(14, 27, 196, 27);
+      doc.setLineWidth(0.2);
+      doc.line(14, 28, 196, 28);
+
+      // Judul Surat
+      doc.setFontSize(12);
+      doc.text("TANDA BUKTI PELUNASAN PAJAK PBB-P2", 105, 36, { align: "center" });
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9.5);
+      doc.text("Telah diterima pembayaran Pajak Bumi dan Bangunan Perdesaan dan Perkotaan (PBB-P2) dengan rincian:", 14, 44);
+
+      // Tabel Rincian Wajib Pajak
+      doc.autoTable({
+        startY: 47,
+        theme: 'plain',
+        styles: { fontSize: 9.5, cellPadding: 1.8 },
+        columnStyles: {
+          0: { cellWidth: 48, fontStyle: 'bold' },
+          1: { cellWidth: 5, halign: 'center' },
+          2: { cellWidth: 129 }
+        },
+        body: [
+          ['Nama Wajib Pajak', ':', item.nama.toUpperCase()],
+          ['Nomor Objek Pajak (NOP)', ':', item.nop],
+          ['Desa / Kecamatan', ':', `Desa ${namaDesaClean} / Kecamatan Tabundung`],
+          ['Tahun Pajak', ':', String(item.tahunTagihan)],
+          ['Jumlah Tagihan', ':', `Rp ${Number(item.totalTagihan).toLocaleString('id-ID')}`],
+          ['Jumlah Dibayar', ':', `Rp ${Number(item.jumlahBayar).toLocaleString('id-ID')}`],
+          ['Tanggal Setor', ':', item.tanggalSetor !== '-' ? formatTanggalIndo(item.tanggalSetor) : '-'],
+          ['Status Pembayaran', ':', 'LUNAS']
+        ],
+        margin: { left: 14, right: 14 }
+      });
+
+      let signY = doc.lastAutoTable.finalY + 8;
+
+      // Blok Tanda Tangan
+      doc.setFontSize(9.5);
+      doc.setFont("helvetica", "normal");
+
+      const leftX = 48;
+      const rightX = 160;
+
+      doc.text(`${namaDesaClean}, ${tglCetakVal}`, rightX, signY, { align: "center" });
+      signY += 5.5;
+
+      doc.text("Diperiksa oleh,", leftX, signY, { align: "center" });
+      doc.text("Mengetahui,", rightX, signY, { align: "center" });
+      signY += 5;
+
+      doc.text("Kaur Pemerintahan", leftX, signY, { align: "center" });
+      doc.text(`Kepala Desa ${namaDesaClean}`, rightX, signY, { align: "center" });
+
+      signY += 19;
+
+      doc.setFont("helvetica", "bold");
+      doc.text(kaurVal, leftX, signY, { align: "center" });
+      doc.text(kadesVal, rightX, signY, { align: "center" });
+
+      // Garis bawah nama penandatangan
+      doc.setLineWidth(0.3);
+      doc.line(leftX - 28, signY + 1, leftX + 28, signY + 1);
+      doc.line(rightX - 28, signY + 1, rightX + 28, signY + 1);
+
+      // Footer Dokumen
+      doc.setLineWidth(0.2);
+      doc.line(14, 136, 196, 136);
+      doc.setFont("helvetica", "italic");
+      doc.setFontSize(8);
+      doc.setTextColor(100);
+      doc.text(`Dicetak dari: Monitoring Pajak PBB-P2 - Desa ${namaDesaClean}`, 14, 140.5);
+
+      const safeNama = String(item.nama).replace(/[^a-zA-Z0-9]/g, '_');
+      doc.save(`Tanda_Pelunasan_PBB_${safeNama}_${item.tahunTagihan}.pdf`);
+
+      let modalEl = document.getElementById('modalCetakPelunasan');
+      let modal = bootstrap.Modal.getInstance(modalEl);
+      if (modal) modal.hide();
+    }
+    
+    
     if (!isAdminKecamatan) {
       function bukaModalInput() {
         document.getElementById('formBayar').reset();
